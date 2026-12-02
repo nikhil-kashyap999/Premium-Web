@@ -58,6 +58,7 @@ export async function saveSyncState(conversationId: string, after: string) {
 export interface ServerMessage {
   id?: string;
   _id?: string;
+  messageId?: string;
   messageid?: string;
   senderid?: string;
   senderId?: string;
@@ -76,7 +77,7 @@ export function normalizeServerMessage(
   conversationId: string,
   currentUserId: string | undefined,
 ): messageInterface | null {
-  const id = String(raw.id ?? raw._id ?? raw.messageid ?? "");
+  const id = String(raw.messageId ?? raw.messageid ?? raw.id ?? raw._id ?? "");
   const senderid = raw.senderid ?? raw.senderId;
   const receiverid = raw.receiverid ?? raw.receiverId;
   if (!id || !senderid || !receiverid) return null;
@@ -119,45 +120,51 @@ function extractServerMessages(payload: unknown): ServerMessage[] {
 export async function syncMessagesForConversation(
   conversationId: string,
   currentUserId: string | undefined,
-  participantId:string,
+  participantId: string,
   limit = 50,
 ): Promise<messageInterface[]> {
-  const localMessages = await getMessagesForContact(participantId);
-  const syncState = await getSyncState(conversationId);
-  const lastLocalId = localMessages.at(-1)?.id;
-  let after = syncState?.after || lastLocalId;
-  let allSynced: messageInterface[] = [];
-  console.log("last message supposed to be : ",localMessages);
+  try {
+    const localMessages = await getMessagesForContact(participantId);
+    // const syncState = await getSyncState(conversationId);
+    const lastLocalId = localMessages.at(-1)?.id;
+    let after = lastLocalId;
+    const allSynced: messageInterface[] = [];
+    // A short hard limit prevents a bad API cursor from creating an infinite loop.
+    for (let page = 0; page < 20; page += 1) {
+      const response = await axiosInstance.get("/api/message/after", {
+        params: {
+          conversationId,
+          limit,
+          ...(after ? { after } : {}),
+        },
+      });
 
-  // A short hard limit prevents a bad API cursor from creating an infinite loop.
-  for (let page = 0; page < 20; page += 1) {
-    const response = await axiosInstance.get("/api/message/after", {
-      params: {
-        conversationId,
-        limit,
-        ...(after ? { after } : {}),
-      },
-    });
+      const rawMessages = extractServerMessages(response.data.items);
+      if (rawMessages.length === 0) break;
 
-    const rawMessages = extractServerMessages(response.data);
-    if (rawMessages.length === 0) break;
+      const normalized = rawMessages
+        .map((raw) => normalizeServerMessage(raw, conversationId, currentUserId))
+        .filter((message): message is messageInterface => message !== null);
 
-    const normalized = rawMessages
-      .map((raw) => normalizeServerMessage(raw, conversationId, currentUserId))
-      .filter((message): message is messageInterface => message !== null);
+      if (normalized.length === 0) break;
+      await saveMessagesBulk(normalized);
+      allSynced.push(...normalized);
 
-    if (normalized.length === 0) break;
-    await saveMessagesBulk(normalized);
-    allSynced.push(...normalized);
+      const pageAfter = normalized.at(-1)?.id;
+      if (!pageAfter || pageAfter === after) break;
 
-    const pageAfter = normalized.at(-1)?.id;
-    if (!pageAfter || pageAfter === after) break;
+      after = pageAfter;
+      await saveSyncState(conversationId, after);
 
-    after = pageAfter;
-    await saveSyncState(conversationId, after);
+      if (rawMessages.length < limit) break;
+    }
 
-    if (rawMessages.length < limit) break;
+    return allSynced;
+  } catch (error: unknown) {
+    console.error(
+      `[syncMessagesForConversation] Failed to sync conversation ${conversationId}:`,
+      error,
+    );
+    return [];
   }
-
-  return allSynced;
 }

@@ -40,7 +40,7 @@ export default function useMessages() {
 
     const loadAndSync = async () => {
       try {
-        const cachedMessages = await getCachedMsgs(conversationId);
+        const cachedMessages = await getCachedMsgs(selectedContact._id);
         if (!mounted) return;
 
         cachedMessages.forEach((msg) => pushMessage(msg, currentUser?._id));
