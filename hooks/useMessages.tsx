@@ -49,6 +49,7 @@ export default function useMessages() {
         const freshMessages = await syncMessagesForConversation(
           conversationId,
           currentUser?._id,
+          selectedContact?._id,
           50,
         );
         if (!mounted) return;

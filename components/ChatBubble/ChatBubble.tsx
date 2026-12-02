@@ -1,5 +1,5 @@
 import useMessages from "@/hooks/useMessages";
-import { SendType } from "@/Types/ContactsType";
+import { IntentType } from "@/Types/ContactsType";
 import { useState, useEffect } from "react";
 import { Check, CheckCheck, Clock } from "lucide-react";
 import { Status } from "@/Types/BareMessageType";
@@ -94,16 +94,15 @@ function OptionDialogue({
 
 type ChatBubbleProps = {
   id: string;
-  sended: SendType; // true = mera message
   message: string;
   status?: Status;
+  sended: IntentType;
 };
 function ChatBubble({ id, sended, message, status }: ChatBubbleProps) {
   const [openDialogue, setOpenDialogue] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const isSent = sended === SendType.SENT;
+  const isSent = sended === "sent";
 
-  // Entrance animation on mount
   useEffect(() => {
     const t = requestAnimationFrame(() => setMounted(true));
     return () => cancelAnimationFrame(t);
@@ -111,13 +110,13 @@ function ChatBubble({ id, sended, message, status }: ChatBubbleProps) {
 
   const MessageStatus = ({ status }: { status?: Status }) => {
     switch (status) {
-      case "sending":
+      case "Pending":
         return <Clock size={10} className="text-gray-400" />;
-      case "sent":
+      case "Sent":
         return <Check size={14} className="text-gray-400" />;
-      case "delivered":
+      case "Delivered":
         return <CheckCheck size={14} className="text-gray-400" />;
-      case "read":
+      case "Seen":
         return <CheckCheck size={14} className="text-sky-400" />;
       default:
         return null;

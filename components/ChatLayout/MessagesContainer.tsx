@@ -11,7 +11,6 @@ function MessagesContainer() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    console.log(displayMessages[0]);
   }, [displayMessages.length]);
 
   return (
